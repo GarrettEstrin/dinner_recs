@@ -1,0 +1,13 @@
+/dinnerrecs
+*.db
+*.db-shm
+*.db-wal
+/data/
+/import/
+/backups/
+.env
+.DS_Store
+/local.mk
+# Your own meal mapping (the committed *.example.txt files are the fallback).
+/internal/importer/cleanup/data/meal_map.txt
+/internal/importer/cleanup/data/meals.txt

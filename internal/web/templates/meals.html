@@ -1,0 +1,54 @@
+{{define "content"}}
+<h1>Meals <span class="muted">({{.Total}})</span></h1>
+
+<div class="row">
+  <form method="get" action="/meals" class="inline grow">
+    <input name="q" value="{{.Q}}" placeholder="Search meals">
+    <button class="btn small ghost">Search</button>
+  </form>
+  <form method="post" action="/meals" class="inline">
+    <input name="name" placeholder="New meal name" required>
+    <button class="btn small">Add</button>
+  </form>
+</div>
+
+{{if .Dups}}
+<details class="card" {{if not .Q}}open{{end}}>
+  <summary><strong>Possible duplicates ({{len .Dups}})</strong> — merging moves history &amp; ratings and remembers the spelling for future imports.</summary>
+  <table class="list">
+  {{range .Dups}}
+    <tr>
+      <td><a href="/meals/{{.A.ID}}">{{.A.Name}}</a> <span class="muted">×{{.A.Times}}</span></td>
+      <td><a href="/meals/{{.B.ID}}">{{.B.Name}}</a> <span class="muted">×{{.B.Times}}</span></td>
+      <td class="muted">{{pct .Score}}</td>
+      <td>
+        <form method="post" action="/meals/merge" class="inline">
+          <input type="hidden" name="from" value="{{.B.ID}}"><input type="hidden" name="into" value="{{.A.ID}}">
+          <button class="btn small">Merge into “{{.A.Name}}”</button>
+        </form>
+      </td>
+    </tr>
+  {{end}}
+  </table>
+</details>
+{{end}}
+
+<table class="list meals">
+  <thead><tr><th>Meal</th><th>Cuisine</th><th>Protein</th><th>Effort</th><th>Tags</th><th>Times</th><th>Last</th><th>Rating</th></tr></thead>
+  <tbody>
+  {{range .Meals}}
+  <tr {{if not .Active}}class="inactive"{{end}}>
+    <td><a href="/meals/{{.ID}}">{{.Name}}</a></td>
+    <td>{{.Cuisine}}</td>
+    <td>{{.Protein}}</td>
+    <td>{{if eq .Effort 1}}quick{{else if eq .Effort 3}}project{{end}}</td>
+    <td class="muted small">{{join .Tags ", "}}</td>
+    <td>{{.Times}}</td>
+    <td class="muted">{{if .LastDate}}{{short .LastDate}}{{end}}</td>
+    <td>{{if .Ratings}}{{f1 .AvgRating}}★{{end}}</td>
+  </tr>
+  {{end}}
+  </tbody>
+</table>
+<p class="muted small">Tip: cuisine, protein, effort and tags are features the model learns from — filling them in helps it generalize (e.g. “quick meals on Tuesdays”, “soups in winter”).</p>
+{{end}}

@@ -1,0 +1,4 @@
+# Copy to local.mk (git-ignored) and adjust for your server.
+HOST = me@myserver.local
+# REMOTE_DIR = ~/dinnerrecs
+# PG_DIR = ~/postgres

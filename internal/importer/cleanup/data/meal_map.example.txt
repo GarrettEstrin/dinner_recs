@@ -1,0 +1,63 @@
+# How raw entries from the dinner sheets map to meals.
+#   raw text (matched after normalizing case, punctuation, plurals) => target
+# A target is a meal from meals.txt, or one of:
+#   !takeout    ordered in / picked up            (no-cook day)
+#   !out        ate at a restaurant / someone's house / an event   (no-cook day)
+#   !away       away from home                    (no-cook day)
+#   !leftovers  leftovers                         (no-cook day)
+#   !vague      doesn't say what was eaten        (ignored)
+# Entries not listed here fall back to: the main dish before the first
+# "," / "and" / "+" / "-", then a typo-tolerant match against this list.
+#
+# This is a small example. Put your own mapping in meal_map.txt next to this
+# file (git-ignored); it is used instead of this one when present. Run an
+# import without -commit to see which entries aren't mapped yet.
+
+# ---- takeout ----
+take out                    => !takeout
+takeout                     => !takeout
+order in                    => !takeout
+delivery                    => !takeout
+pizza delivery              => !takeout
+
+# ---- eating out / events / someone else cooks ----
+eat out                     => !out
+dinner out                  => !out
+restaurant                  => !out
+date night                  => !out
+birthday dinner             => !out
+thanksgiving                => !out
+christmas eve               => !out
+dinner at grandma's         => !out
+party                       => !out
+
+# ---- away ----
+vacation                    => !away
+camping                     => !away
+road trip                   => !away
+travel                      => !away
+
+# ---- leftovers ----
+leftovers                   => !leftovers
+leftover night              => !leftovers
+fend for yourself           => !leftovers
+
+# ---- doesn't say what was eaten ----
+tbd                         => !vague
+something easy              => !vague
+fun dinner                  => !vague
+crockpot meal               => !vague
+no idea                     => !vague
+
+# ---- spellings and shorthand ----
+spaghetti with meatballs    => Spaghetti and Meatballs
+spaghetti                   => Spaghetti and Meatballs
+spag bol                    => Spaghetti and Meatballs
+tacos                       => Beef Tacos
+taco tuesday                => Beef Tacos
+burgers                     => Hamburgers
+cheeseburgers               => Hamburgers
+grilled cheese              => Grilled Cheese and Tomato Soup
+breakfast                   => Breakfast for Dinner
+pancakes                    => Breakfast for Dinner
+stir fry                    => Chicken Stir Fry

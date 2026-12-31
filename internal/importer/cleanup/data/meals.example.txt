@@ -1,0 +1,23 @@
+# Canonical meals and their attributes (the model learns from these).
+# name | cuisine | protein | effort (1 quick, 2 normal, 3 project) | tags
+#
+# This is a small example. Put your own list in meals.txt next to this file
+# (git-ignored); it is used instead of this one when present.
+Pizza                    | italian  | none    | 1 | friday-night, kid-friendly
+Spaghetti and Meatballs  | italian  | beef    | 2 | pasta, kid-friendly
+Lasagna                  | italian  | beef    | 3 | pasta, make-ahead
+Chicken Alfredo          | italian  | chicken | 2 | pasta
+Beef Tacos               | mexican  | beef    | 1 | tacos, kid-friendly
+Chicken Tacos            | mexican  | chicken | 1 | tacos
+Fajitas                  | mexican  | chicken | 2 | tacos
+Chili                    | american | beef    | 2 | soup, crockpot
+Pot Roast                | american | beef    | 3 | crockpot, sunday
+Hamburgers               | american | beef    | 2 | grill
+BBQ Chicken              | american | chicken | 2 | grill
+Pork Chops               | american | pork    | 2 |
+Grilled Cheese and Tomato Soup | american | none | 1 | soup, kid-friendly
+Mac and Cheese           | american | none    | 1 | kid-friendly
+Breakfast for Dinner     | american | eggs    | 1 | kid-friendly
+Salmon                   | american | fish    | 2 |
+Chicken Stir Fry         | asian    | chicken | 2 | rice
+Fried Rice               | asian    | pork    | 1 | rice, leftovers-friendly

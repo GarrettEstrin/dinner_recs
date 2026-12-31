@@ -1,0 +1,37 @@
+{{define "content"}}
+<h1>Import history</h1>
+<section class="card">
+<p>In Google Sheets use <em>File → Download → Microsoft Excel (.xlsx)</em>, which includes every tab, and upload the
+files here. CSV exports work too. These layouts are understood:</p>
+<ul>
+  <li><strong>The dinner log</strong>: one tab per week named like <code>9-1</code>, with rows Monday–Sunday and
+    <code>Meal</code>/<code>Notes</code> columns. Put the year in the file name (<code>Dinner 2024.xlsx</code>).
+    Entries are cleaned with your meal mapping (<code>meal_map.txt</code>), e.g. “Chili, cornbread, salad” → Chili,
+    “Take out” → a no-cook day.</li>
+  <li><strong>One row per dinner</strong> — columns like <code>Date</code>, <code>Meal</code>, and optionally
+    <code>Cuisine</code>, <code>Protein</code>, <code>Tags</code>, <code>Rating</code>, <code>Notes</code>.</li>
+  <li><strong>One row per week</strong> — a <code>Week of</code> column plus weekday columns (<code>Mon</code>, <code>Tue</code>, …).</li>
+</ul>
+<p>Names are normalized (case, spacing, punctuation, plurals, “w/” vs “with”), so “Chicken Tacos”, “chicken taco” and
+“CHICKEN TACOS ” become one meal. Entries like “leftovers” or “eat out” are recorded as no-cook days. Re-importing is safe:
+dinners already present are skipped.</p>
+<p><strong>Preview first</strong> — nothing is saved until you tick “Save”.</p>
+</section>
+
+<form method="post" action="/import" enctype="multipart/form-data" class="card grid">
+  <label class="wide">Files (.xlsx or .csv) <input type="file" name="files" accept=".xlsx,.csv,text/csv" multiple required></label>
+  <label>Year for dates without one <input type="number" name="year" value="{{.Year}}"></label>
+  <label>Extra “no cooking” words <input name="skipwords" value="{{.SkipWords}}" placeholder="comma separated, e.g. grandma's, pizza night out"></label>
+  <label class="check"><input type="checkbox" name="commit" value="1"> Save (uncheck to preview only)</label>
+  <button class="btn">Upload</button>
+</form>
+
+{{range .Errors}}<p class="flash err">{{.}}</p>{{end}}
+{{with .Output}}
+<section class="card">
+  <h2>{{if $.DryRun}}Preview{{else}}Imported{{end}}</h2>
+  <pre>{{.}}</pre>
+  {{if not $.DryRun}}<p>Next: check <a href="/meals">Meals</a> for duplicates and fill in cuisine/protein/tags, then <a href="/model">retrain</a>.</p>{{end}}
+</section>
+{{end}}
+{{end}}

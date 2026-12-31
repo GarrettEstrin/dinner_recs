@@ -1,0 +1,47 @@
+{{define "content"}}
+<h1>Model</h1>
+<p>The model retrains automatically every week. It learns from everything you've cooked, which options you picked
+(and passed over), and your ratings. You can also retrain now — handy after a big import or a batch of meal edits.</p>
+<form method="post" action="/model/train" class="inline">
+  <label class="check"><input type="checkbox" name="replan" value="1" checked> Also refresh undecided days this week &amp; next</label>
+  <button class="btn">Retrain now</button>
+</form>
+
+<h2>Versions</h2>
+{{if not .Models}}<p class="muted">No model trained yet.</p>{{else}}
+<table class="list">
+  <thead><tr><th>Version</th><th>Trained</th><th>Examples</th><th>Holdout dinners</th>
+    <th title="Share of real dinners the model ranked in its top 3">Hit@3</th>
+    <th title="Share of real dinners the model ranked in its top 10">Hit@10</th>
+    <th title="Top-10 hit rate of simply ranking by how often you made it last year">Baseline@10</th>
+    <th title="Mean reciprocal rank">MRR</th></tr></thead>
+  <tbody>
+  {{range .Models}}
+  <tr>
+    <td>v{{.Version}}</td>
+    <td>{{.TrainedAt.Local.Format "Jan 2 2006 15:04"}}</td>
+    <td>{{.M.Samples}}</td>
+    <td>{{.M.HoldoutEvents}}</td>
+    <td>{{if .M.HoldoutEvents}}{{pct .M.HitAt3}}{{else}}–{{end}}</td>
+    <td>{{if .M.HoldoutEvents}}{{pct .M.HitAt10}}{{else}}–{{end}}</td>
+    <td class="muted">{{if .M.HoldoutEvents}}{{pct .M.BaselineHit10}}{{else}}–{{end}}</td>
+    <td>{{if .M.HoldoutEvents}}{{f3 .M.MRR}}{{else}}–{{end}}</td>
+  </tr>
+  {{end}}
+  </tbody>
+</table>
+<p class="muted small">Quality is measured by hiding the most recent 10% of dinners from a training run and checking where the
+model would have ranked what you actually cooked, among every meal in your repertoire at the time.</p>
+{{end}}
+
+{{if .Top}}
+<div class="cols">
+<section class="card"><h2>Strongest positive signals</h2>
+<pre>{{range .Top}}{{printf "%+.2f" .Weight}}  {{.Feature}}
+{{end}}</pre></section>
+<section class="card"><h2>Strongest negative signals</h2>
+<pre>{{range .Bottom}}{{printf "%+.2f" .Weight}}  {{.Feature}}
+{{end}}</pre></section>
+</div>
+{{end}}
+{{end}}

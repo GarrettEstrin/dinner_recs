@@ -1,0 +1,20 @@
+{{define "content"}}
+<h1>History <span class="muted">({{.Total}} dinners)</span></h1>
+<table class="list">
+  <thead><tr><th>Date</th><th>Meal</th><th>Source</th><th></th></tr></thead>
+  <tbody>
+  {{range .Entries}}
+  <tr>
+    <td>{{long .Date}}</td>
+    <td><a href="/meals/{{.MealID}}">{{.MealName}}</a></td>
+    <td class="muted small">{{.Source}}</td>
+    <td><form method="post" action="/history/{{.ID}}/delete" onsubmit="return confirm('Delete this entry?')"><button class="link">delete</button></form></td>
+  </tr>
+  {{end}}
+  </tbody>
+</table>
+<div class="weekbar">
+  {{if gt .PageNum 1}}<a class="btn ghost" href="?page={{.PrevPage}}">← Newer</a>{{else}}<span></span>{{end}}
+  {{if .HasNext}}<a class="btn ghost" href="?page={{.NextPage}}">Older →</a>{{end}}
+</div>
+{{end}}

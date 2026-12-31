@@ -1,0 +1,59 @@
+{{define "content"}}
+<p><a href="/meals">← All meals</a></p>
+<h1>{{.Meal.Name}} {{if not .Meal.Active}}<span class="pill">retired</span>{{end}}</h1>
+
+<form method="post" action="/meals/{{.Meal.ID}}" class="card grid">
+  <label>Name <input name="name" value="{{.Meal.Name}}"></label>
+  <label>Cuisine <input name="cuisine" value="{{.Meal.Cuisine}}" placeholder="e.g. mexican"></label>
+  <label>Protein <input name="protein" value="{{.Meal.Protein}}" placeholder="e.g. chicken"></label>
+  <label>Effort
+    <select name="effort">
+      <option value="1" {{if eq .Meal.Effort 1}}selected{{end}}>Quick (weeknight)</option>
+      <option value="2" {{if eq .Meal.Effort 2}}selected{{end}}>Normal</option>
+      <option value="3" {{if eq .Meal.Effort 3}}selected{{end}}>Project (weekend)</option>
+    </select>
+  </label>
+  <label class="wide">Tags <input name="tags" value="{{join .Meal.Tags ", "}}" placeholder="soup, slow-cooker, grill, vegetarian"></label>
+  <label class="check"><input type="checkbox" name="active" value="1" {{if .Meal.Active}}checked{{end}}> In rotation (uncheck to stop suggesting it)</label>
+  <button class="btn">Save</button>
+</form>
+
+<div class="cols">
+<section class="card">
+  <h2>Cooked {{len .History}} times</h2>
+  <ul class="plain">
+  {{range .History}}<li>{{long .Date}} <span class="muted small">{{.Source}}</span></li>{{end}}
+  </ul>
+</section>
+<section class="card">
+  <h2>Ratings</h2>
+  {{if not .Feedback}}<p class="muted">None yet.</p>{{end}}
+  <ul class="plain">
+  {{range .Feedback}}<li><span class="stars">{{stars .Rating}}</span> {{short .Date}}
+    {{if not (isnil .MakeAgain)}}{{if deref .MakeAgain}}· again{{else}}· <strong>never again</strong>{{end}}{{end}}
+    {{with .Notes}}<div class="muted small">{{.}}</div>{{end}}</li>{{end}}
+  </ul>
+</section>
+</div>
+
+<details class="card">
+  <summary>Merge this meal into another…</summary>
+  <form method="post" action="/meals/merge" class="inline">
+    <input type="hidden" name="from" value="{{.Meal.ID}}"><input type="hidden" name="return" value="meal">
+    <select name="into" required>
+      <option value="">Choose the meal to keep</option>
+      {{$id := .Meal.ID}}
+      {{range .All}}{{if ne .ID $id}}<option value="{{.ID}}">{{.Name}}</option>{{end}}{{end}}
+    </select>
+    <button class="btn small">Merge</button>
+  </form>
+</details>
+
+{{if .Explain}}
+<details class="card">
+  <summary>Why the model likes it ({{pct .Score}} today)</summary>
+  <pre>{{range .Explain}}{{.}}
+{{end}}</pre>
+</details>
+{{end}}
+{{end}}

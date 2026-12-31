@@ -1,0 +1,61 @@
+{{define "layout"}}<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dinner menu · {{.Range}}</title>
+<style>
+  @page { size: letter portrait; margin: 0.6in; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #faf7f2; color: #2b2620; font: 16px/1.4 Georgia, "Times New Roman", serif; }
+  .sheet { max-width: 7.3in; margin: 1.5rem auto; background: #fff; padding: 0.6in; border: 1px solid #e8e1d6; }
+  .tools { max-width: 7.3in; margin: 1rem auto 0; display: flex; gap: .75rem; justify-content: space-between; align-items: center;
+           font: 15px system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .tools a { color: #c8553d; text-decoration: none; }
+  .tools button { background: #c8553d; color: #fff; border: 0; border-radius: 8px; padding: .55rem 1.1rem; font: inherit; cursor: pointer; }
+  header { text-align: center; margin-bottom: 0.35in; }
+  header .kicker { letter-spacing: .3em; text-transform: uppercase; font-size: .8rem; color: #8a8177; }
+  header h1 { font-size: 2.6rem; font-weight: normal; margin: .15em 0 .1em; }
+  header .range { font-style: italic; color: #5c544b; }
+  ol { list-style: none; margin: 0; padding: 0; }
+  li { display: grid; grid-template-columns: 1.55in 1fr; align-items: baseline; padding: .2in 0; border-top: 1px solid #e8e1d6; }
+  li:last-child { border-bottom: 1px solid #e8e1d6; }
+  .day { font-variant: small-caps; letter-spacing: .08em; font-size: 1.15rem; }
+  .day small { display: block; font-variant: normal; letter-spacing: 0; font-size: .8rem; color: #8a8177; }
+  .meal { font-size: 1.45rem; }
+  .meal.off { font-size: 1.1rem; font-style: italic; color: #8a8177; }
+  .meal.blank { border-bottom: 1px dotted #b9b0a4; height: 1.6rem; }
+  footer { margin-top: .3in; text-align: center; font-size: .8rem; color: #b9b0a4; }
+  @media print {
+    body { background: #fff; }
+    .tools { display: none; }
+    .sheet { margin: 0; padding: 0; border: 0; max-width: none; }
+  }
+</style>
+</head>
+<body>
+<div class="tools">
+  <a href="/week/{{.Week}}">← Back to the week</a>
+  <button onclick="window.print()">Print</button>
+</div>
+<article class="sheet">
+  <header>
+    <div class="kicker">This week's</div>
+    <h1>Dinner Menu</h1>
+    <div class="range">{{.Range}}</div>
+  </header>
+  <ol>
+  {{range .Days}}
+    <li>
+      <div class="day">{{weekday .Date}}<small>{{short .Date}}</small></div>
+      {{if .Meal}}<div class="meal">{{.Meal}}</div>
+      {{else if .Off}}<div class="meal off">{{.Off}}</div>
+      {{else}}<div class="meal blank"></div>{{end}}
+    </li>
+  {{end}}
+  </ol>
+  <footer>Bon appétit</footer>
+</article>
+{{if .Auto}}<script>window.addEventListener("load", () => window.print());</script>{{end}}
+</body>
+</html>{{end}}

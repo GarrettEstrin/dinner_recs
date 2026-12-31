@@ -1,0 +1,58 @@
+# Shared PostgreSQL server for home apps.
+#
+#   docker network create pg      # once; app stacks join this network
+#   docker compose up -d
+#
+# Apps on the `pg` network connect to host "postgres"; other machines on the
+# LAN connect to <server>:5432. Each app gets its own role and database:
+#   ./new-app-db.sh <name>
+name: postgres
+
+services:
+  postgres:
+    image: postgres:19-alpine
+    container_name: postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      TZ: ${TZ:-UTC}
+    ports:
+      - "${PG_PORT:-5432}:5432"   # LAN access; do not forward this port on the router
+    volumes:
+      - pgdata:/var/lib/postgresql
+    shm_size: 256mb
+    networks: [pg]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Nightly dumps of every database (plus roles) into the pgbackups volume.
+  backup:
+    image: postgres:19-alpine
+    container_name: postgres-backup
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      BACKUP_HOUR: ${BACKUP_HOUR:-2}
+      KEEP_DAYS: ${KEEP_DAYS:-14}
+      TZ: ${TZ:-UTC}
+    volumes:
+      - pgbackups:/backups
+      - ./backup.sh:/backup.sh:ro
+    entrypoint: ["/bin/sh", "/backup.sh"]
+    networks: [pg]
+
+volumes:
+  pgdata:
+  pgbackups:
+
+networks:
+  pg:
+    external: true

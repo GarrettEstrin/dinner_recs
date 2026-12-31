@@ -1,0 +1,21 @@
+# The dinner planner. Its data lives in the shared Postgres server
+# (deploy/postgres), reached over the external `pg` Docker network.
+# DATABASE_URL comes from .env next to this file (see .env.example).
+services:
+  dinnerrecs:
+    build: .
+    image: dinnerrecs:latest
+    container_name: dinnerrecs
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-8080}:8080"  # LAN only: http://<server>:8080 (APP_PORT in .env to change)
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL in .env}
+      TZ: ${TZ:-UTC}          # local time for "today" and the weekly retrain; set TZ in .env
+      RETRAIN_DAY: sunday     # weekly retrain + next week's plan
+      RETRAIN_HOUR: "3"
+    networks: [pg]
+
+networks:
+  pg:
+    external: true

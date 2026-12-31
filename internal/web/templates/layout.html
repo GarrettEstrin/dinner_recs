@@ -1,0 +1,26 @@
+{{define "layout"}}<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}} · Dinner</title>
+<link rel="stylesheet" href="/static/style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍽</text></svg>">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/">Dinner</a>
+  <nav>
+    <a href="/" {{if eq .Page "week"}}class="on"{{end}}>Week</a>
+    <a href="/meals" {{if or (eq .Page "meals") (eq .Page "meal")}}class="on"{{end}}>Meals</a>
+    <a href="/history" {{if eq .Page "history"}}class="on"{{end}}>History</a>
+    <a href="/model" {{if eq .Page "model"}}class="on"{{end}}>Model</a>
+    <a href="/import" {{if eq .Page "import"}}class="on"{{end}}>Import</a>
+  </nav>
+</header>
+<main>
+{{with .Msg}}<p class="flash">{{.}}</p>{{end}}
+{{template "content" .}}
+</main>
+</body>
+</html>{{end}}

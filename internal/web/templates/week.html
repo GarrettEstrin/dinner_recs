@@ -1,0 +1,106 @@
+{{define "content"}}
+<div class="weekbar">
+  <a class="btn ghost" href="/week/{{.Prev}}">← Prev</a>
+  <h1>Week of {{short .Week}}</h1>
+  <a class="btn ghost" href="/week/{{.Next}}">Next →</a>
+</div>
+<p class="center weeklinks">
+  {{if not .ThisWeek}}<a href="/">Back to this week</a> · {{end}}
+  <a href="/week/{{.Week}}/print">🖨 Print menu</a>
+</p>
+
+{{if .Unrated}}
+<section class="card unrated">
+  <h2>How was dinner?</h2>
+  {{range .Unrated}}
+  <form class="rate" method="post" action="/feedback">
+    <input type="hidden" name="meal" value="{{.MealID}}"><input type="hidden" name="date" value="{{.Date}}">
+    <div class="rate-head"><strong>{{.MealName}}</strong> <span class="muted">{{weekday .Date}} {{short .Date}}</span></div>
+    {{template "ratefields" .}}
+  </form>
+  {{end}}
+</section>
+{{end}}
+
+{{if not .Plan}}
+<section class="card center">
+  <p>No plan for this week yet.</p>
+  <form method="post" action="/week/{{.Week}}/generate"><button class="btn">Generate options</button></form>
+</section>
+{{end}}
+
+<div class="days">
+{{range .Days}}
+{{$d := .}}
+<section class="day {{if .IsToday}}today{{end}} {{if .IsPast}}past{{end}}" id="d-{{.Date}}">
+  <div class="day-head">
+    <h2>{{weekday .Date}} <span class="muted">{{short .Date}}</span></h2>
+    {{if .IsToday}}<span class="pill">Today</span>{{end}}
+  </div>
+
+  {{with .Status}}{{if .Dinner}}
+    <div class="decided">
+      <div>🍽 <a href="/meals/{{.Dinner.MealID}}"><strong>{{.Dinner.MealName}}</strong></a>
+        {{with .Feedback}}<span class="stars" title="{{.Notes}}">{{stars .Rating}}</span>{{end}}</div>
+      {{if ne .Dinner.Source "import"}}
+      <form method="post" action="/day/{{$d.Date}}/clear"><button class="link">change</button></form>
+      {{end}}
+    </div>
+  {{else if .Skipped}}
+    <div class="decided"><div class="muted">No cooking{{with .SkipReason}} — {{.}}{{end}}</div>
+      <form method="post" action="/day/{{$d.Date}}/clear"><button class="link">change</button></form></div>
+  {{end}}{{end}}
+
+  {{$decided := and .Status (or .Status.Dinner .Status.Skipped)}}
+  {{if not $decided}}
+    {{if .Options}}
+    <div class="options">
+      {{range .Options}}
+      <form method="post" action="/day/{{$d.Date}}/pick" class="option">
+        <input type="hidden" name="option" value="{{.ID}}">
+        <button>
+          <span class="opt-name">{{.MealName}}</span>
+          <span class="opt-why">{{.Reason}}</span>
+        </button>
+      </form>
+      {{end}}
+    </div>
+    {{end}}
+    <details class="more">
+      <summary>Something else…</summary>
+      <form method="post" action="/day/{{.Date}}/other" class="inline">
+        <input name="name" placeholder="What did you make?" list="meal-names" required>
+        <button class="btn small">Log it</button>
+      </form>
+      <form method="post" action="/day/{{.Date}}/skip" class="inline">
+        <input name="reason" placeholder="Eating out, leftovers…">
+        <button class="btn small ghost">No cooking</button>
+      </form>
+      {{if and (not .IsPast) .Options}}
+      <form method="post" action="/day/{{.Date}}/reroll"><button class="btn small ghost">↻ New options for {{weekday .Date}}</button></form>
+      {{end}}
+    </details>
+  {{end}}
+</section>
+{{end}}
+</div>
+
+<datalist id="meal-names">{{range .MealNames}}<option value="{{.}}">{{end}}</datalist>
+{{if .Plan}}
+<div class="center muted small">
+  Generated with model v{{.Plan.ModelVersion}}.
+  <form method="post" action="/week/{{.Week}}/generate" class="inline-center"><input type="hidden" name="force" value="1"><button class="link">Regenerate undecided days</button></form>
+</div>
+{{end}}
+{{end}}
+
+{{define "ratefields"}}
+<div class="starpick">
+  {{range $i := seq 5}}<label><input type="radio" name="rating" value="{{$i}}" required><span>{{$i}}★</span></label>{{end}}
+</div>
+<div class="inline">
+  <select name="again"><option value="">Make again?</option><option value="yes">Yes, again</option><option value="no">Never again</option></select>
+  <input name="notes" placeholder="Notes (optional)">
+  <button class="btn small">Save</button>
+</div>
+{{end}}
