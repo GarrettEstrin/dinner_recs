@@ -139,3 +139,71 @@ func TestPlansDaysAndModels(t *testing.T) {
 		t.Errorf("models after prune = %d, want 2", len(hist))
 	}
 }
+
+func TestDinnerSides(t *testing.T) {
+	ctx := context.Background()
+	s := storetest.New(t)
+	sideNames := func(xs []store.Side) []string {
+		var out []string
+		for _, x := range xs {
+			out = append(out, x.Name)
+		}
+		return out
+	}
+	dinnerSides := func(date string) []string {
+		st, err := s.DayStatuses(ctx, date, date)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if st[date] == nil || st[date].Dinner == nil {
+			return nil
+		}
+		return sideNames(st[date].Dinner.Sides)
+	}
+
+	if err := s.RecordOther(ctx, "2026-12-28", "Steak", []string{"baked potato", "Brussels sprouts", "Baked Potato"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := dinnerSides("2026-12-28"); len(got) != 2 {
+		t.Errorf("sides = %v, want 2 (duplicates collapse)", got)
+	}
+	// Editing replaces; an unknown name becomes a new side.
+	if err := s.SetDinnerSides(ctx, "2026-12-28", []string{"Brussels Sprouts", "Creamed Spinach"}); err != nil {
+		t.Fatal(err)
+	}
+	// A side keeps the spelling it was first entered with.
+	if got := dinnerSides("2026-12-28"); len(got) != 2 || got[0] != "Brussels sprouts" || got[1] != "Creamed Spinach" {
+		t.Errorf("edited sides = %v", got)
+	}
+	if err := s.SetDinnerSides(ctx, "2026-12-29", []string{"Rice"}); err == nil {
+		t.Error("editing sides of a day with no dinner should fail")
+	}
+	// Clearing the day drops the dinner and its sides.
+	if err := s.ClearDay(ctx, "2026-12-28"); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM history_sides`).Scan(&n)
+	if n != 0 {
+		t.Errorf("history_sides after clear = %d, want 0", n)
+	}
+
+	// Usual sides, and the stats that feed the Sides page.
+	steak, _, _ := s.EnsureMeal(ctx, "Steak")
+	if err := s.SetUsualSides(ctx, steak, []string{"Baked Potato", "Salad"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetUsualSides(ctx, steak, []string{"Salad"}); err != nil {
+		t.Fatal(err)
+	}
+	if u, _ := s.UsualSides(ctx, steak); len(u) != 1 || u[0].Name != "Salad" {
+		t.Errorf("usual sides = %v, want [Salad]", sideNames(u))
+	}
+	sd, err := s.LoadSideData(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(sd.Usual[steak]) != 1 || sd.Cooks[steak] != 0 {
+		t.Errorf("side data = %+v", sd)
+	}
+}

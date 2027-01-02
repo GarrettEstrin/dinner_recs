@@ -61,6 +61,14 @@ label.check { flex-direction: row !important; align-items: center; gap: .4rem; c
 .option button:hover { border-color: var(--accent); }
 .opt-name { display: block; font-weight: 600; }
 .opt-why { display: block; font-size: .8rem; color: var(--muted); }
+.opt-sides { display: block; font-size: .85rem; font-style: italic; color: var(--ink); opacity: .85; }
+.decided .sides { font-size: .85rem; font-style: italic; color: var(--muted); }
+.sides-edit { display: flex; flex-direction: column; gap: .4rem; margin-top: .4rem; }
+.sides-edit .inline { display: flex; gap: .4rem; flex-wrap: wrap; }
+.sides-edit .inline input { flex: 1; min-width: 12rem; }
+.side-row { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; }
+.side-row input[name=name] { flex: 1; min-width: 10rem; }
+.side-row .num { min-width: 3rem; text-align: right; }
 .decided { display: flex; justify-content: space-between; align-items: center; background: var(--soft); padding: .6rem .8rem; border-radius: 10px; }
 .more { margin-top: .6rem; font-size: .9rem; }
 .more summary { cursor: pointer; color: var(--muted); }

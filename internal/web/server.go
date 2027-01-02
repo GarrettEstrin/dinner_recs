@@ -65,11 +65,18 @@ var funcs = template.FuncMap{
 	"f3":    func(f float64) string { return fmt.Sprintf("%.3f", f) },
 	"deref": func(b *bool) bool { return b != nil && *b },
 	"isnil": func(b *bool) bool { return b == nil },
+	"sidenames": func(xs []store.Side) string {
+		names := make([]string, len(xs))
+		for i, x := range xs {
+			names[i] = strings.ToLower(x.Name)
+		}
+		return strings.Join(names, " · ")
+	},
 }
 
 func New(a *app.App) (*Server, error) {
 	s := &Server{app: a, pages: map[string]*template.Template{}}
-	for _, p := range []string{"week", "meals", "meal", "history", "model", "import"} {
+	for _, p := range []string{"week", "meals", "meal", "history", "model", "import", "sides"} {
 		t, err := template.New("").Funcs(funcs).ParseFS(assets, "templates/layout.html", "templates/"+p+".html")
 		if err != nil {
 			return nil, fmt.Errorf("template %s: %w", p, err)
@@ -107,6 +114,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /week/{date}/print", s.printMenu)
 	mux.HandleFunc("POST /day/{date}/pick", s.pick)
 	mux.HandleFunc("POST /day/{date}/other", s.other)
+	mux.HandleFunc("POST /day/{date}/sides", s.daySides)
+	mux.HandleFunc("POST /meals/{id}/sides", s.usualSides)
+	mux.HandleFunc("GET /sides", s.sidesPage)
+	mux.HandleFunc("POST /sides/{id}", s.updateSide)
 	mux.HandleFunc("POST /day/{date}/skip", s.skip)
 	mux.HandleFunc("POST /day/{date}/clear", s.clear)
 	mux.HandleFunc("POST /day/{date}/reroll", s.reroll)
@@ -226,8 +237,14 @@ func (s *Server) week(w http.ResponseWriter, r *http.Request) {
 	for _, m := range meals {
 		names = append(names, m.Name)
 	}
+	sideNames, err := s.sideNames(ctx)
+	if err != nil {
+		fail(w, err)
+		return
+	}
 	s.render(w, "week", map[string]any{
 		"MealNames": names,
+		"SideNames": sideNames,
 		"Title":     "Week of " + ws.Format("Jan 2"),
 		"Week":      store.FormatDate(ws),
 		"Prev":      store.FormatDate(ws.AddDate(0, 0, -7)),
@@ -241,9 +258,10 @@ func (s *Server) week(w http.ResponseWriter, r *http.Request) {
 }
 
 type printDay struct {
-	Date string
-	Meal string // what's for dinner, if chosen
-	Off  string // why there's no cooking, if skipped
+	Date  string
+	Meal  string // what's for dinner, if chosen
+	Sides string
+	Off   string // why there's no cooking, if skipped
 }
 
 // skipLabels turns the skip reasons the app records into menu wording.
@@ -280,6 +298,11 @@ func (s *Server) printMenu(w http.ResponseWriter, r *http.Request) {
 			switch {
 			case st.Dinner != nil:
 				pd.Meal = st.Dinner.MealName
+				var names []string
+				for _, x := range st.Dinner.Sides {
+					names = append(names, strings.ToLower(x.Name))
+				}
+				pd.Sides = joinAnd(names)
 			case st.Skipped:
 				pd.Off = skipLabels[strings.ToLower(st.SkipReason)]
 				if pd.Off == "" {
@@ -307,6 +330,109 @@ func (s *Server) printMenu(w http.ResponseWriter, r *http.Request) {
 		"Days":  days,
 		"Auto":  r.URL.Query().Has("auto"),
 	})
+}
+
+// joinAnd writes "a", "a and b", "a, b and c".
+func joinAnd(xs []string) string {
+	switch len(xs) {
+	case 0:
+		return ""
+	case 1:
+		return xs[0]
+	}
+	return strings.Join(xs[:len(xs)-1], ", ") + " and " + xs[len(xs)-1]
+}
+
+// splitList splits comma-separated form input, dropping blanks.
+func splitList(v string) []string {
+	var out []string
+	for _, p := range strings.Split(v, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// sideSelection is the kept checkboxes plus anything typed in "add".
+func sideSelection(r *http.Request) []string {
+	r.ParseMultipartForm(1 << 20) // parses URL-encoded bodies too
+	return append(r.Form["keep"], splitList(r.Form.Get("add"))...)
+}
+
+func (s *Server) sideNames(ctx context.Context) ([]string, error) {
+	sides, err := s.app.Store.Sides(ctx, true)
+	if err != nil {
+		return nil, err
+	}
+	names := make([]string, len(sides))
+	for i, x := range sides {
+		names[i] = x.Name
+	}
+	return names, nil
+}
+
+func (s *Server) daySides(w http.ResponseWriter, r *http.Request) {
+	d, err := dateParam(r)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	err = s.app.Store.SetDinnerSides(r.Context(), store.FormatDate(d), sideSelection(r))
+	if errors.Is(err, store.ErrNotFound) {
+		http.Error(w, "no dinner logged on that day", http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	http.Redirect(w, r, weekURL(d)+"#d-"+store.FormatDate(d), http.StatusSeeOther)
+}
+
+func (s *Server) usualSides(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	if _, err := s.app.Store.Meal(r.Context(), id); err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	if err := s.app.Store.SetUsualSides(r.Context(), id, sideSelection(r)); err != nil {
+		fail(w, err)
+		return
+	}
+	http.Redirect(w, r, fmt.Sprintf("/meals/%d?msg=%s", id, url.QueryEscape("Usual sides saved")), http.StatusSeeOther)
+}
+
+func (s *Server) sidesPage(w http.ResponseWriter, r *http.Request) {
+	stats, err := s.app.Store.SideStats(r.Context())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	s.render(w, "sides", map[string]any{"Title": "Sides", "Sides": stats, "Kinds": store.SideKinds, "Msg": r.URL.Query().Get("msg")})
+}
+
+func (s *Server) updateSide(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	x, err := s.app.Store.Side(r.Context(), id)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	x.Name, x.Kind, x.Active = r.FormValue("name"), r.FormValue("kind"), r.FormValue("active") == "1"
+	if err := s.app.Store.UpdateSide(r.Context(), x); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	http.Redirect(w, r, "/sides?msg="+url.QueryEscape("Saved "+x.Name), http.StatusSeeOther)
 }
 
 // unrated lists recent dinners (last 3 weeks, before this week's view) that have no rating.
@@ -373,7 +499,7 @@ func (s *Server) other(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "date and meal name required", http.StatusBadRequest)
 		return
 	}
-	if err := s.app.Store.RecordOther(r.Context(), store.FormatDate(d), name); err != nil {
+	if err := s.app.Store.RecordOther(r.Context(), store.FormatDate(d), name, splitList(r.FormValue("sides"))); err != nil {
 		fail(w, err)
 		return
 	}
@@ -525,6 +651,21 @@ func (s *Server) meal(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	usual, err := s.app.Store.UsualSides(ctx, id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	counts, err := s.app.Store.MealSideCounts(ctx, id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	sideNames, err := s.sideNames(ctx)
+	if err != nil {
+		fail(w, err)
+		return
+	}
 	// How the current model sees this meal today.
 	var explain []string
 	var score float64
@@ -544,6 +685,7 @@ func (s *Server) meal(w http.ResponseWriter, r *http.Request) {
 	}
 	s.render(w, "meal", map[string]any{
 		"Title": m.Name, "Meal": m, "History": hist, "Feedback": fbs, "All": all,
+		"UsualSides": usual, "SideCounts": counts, "SideNames": sideNames,
 		"Score": score, "Explain": explain, "Msg": r.URL.Query().Get("msg"),
 	})
 }
@@ -566,6 +708,7 @@ func (s *Server) updateMeal(w http.ResponseWriter, r *http.Request) {
 	}
 	m.Tags = normalize.Tags(r.FormValue("tags"))
 	m.Active = r.FormValue("active") == "1"
+	m.NoSides = r.FormValue("no_sides") == "1"
 	if err := s.app.Store.UpdateMeal(ctx, m); err != nil {
 		fail(w, err)
 		return

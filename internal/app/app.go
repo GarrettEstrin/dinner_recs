@@ -12,6 +12,7 @@ import (
 
 	"dinnerrecs/internal/model"
 	"dinnerrecs/internal/recommend"
+	"dinnerrecs/internal/sides"
 	"dinnerrecs/internal/store"
 )
 
@@ -19,6 +20,7 @@ type App struct {
 	Store      *store.Store
 	ModelCfg   model.Config
 	RecCfg     recommend.Config
+	SideCfg    sides.Config
 	KeepModels int
 
 	mu      sync.Mutex // serializes training/planning
@@ -27,7 +29,7 @@ type App struct {
 }
 
 func New(s *store.Store) *App {
-	return &App{Store: s, ModelCfg: model.DefaultConfig(), RecCfg: recommend.DefaultConfig(), KeepModels: 30}
+	return &App{Store: s, ModelCfg: model.DefaultConfig(), RecCfg: recommend.DefaultConfig(), SideCfg: sides.DefaultConfig(), KeepModels: 30}
 }
 
 // Today is the current local date, as a UTC-midnight time for date math.
@@ -185,7 +187,52 @@ func (a *App) planDays(ctx context.Context, weekStart time.Time, dates []time.Ti
 	if len(opts) == 0 {
 		return fmt.Errorf("not enough meals to plan (have %d active)", active)
 	}
+	if err := a.suggestSides(ctx, weekStart, opts); err != nil {
+		return err
+	}
 	return a.Store.SavePlanDays(ctx, weekStart, v, opts)
+}
+
+// suggestSides fills in sides for new options, keeping the week varied
+// against dinners already eaten and the best bets of days not being redone.
+func (a *App) suggestSides(ctx context.Context, weekStart time.Time, opts []store.Option) error {
+	sd, err := a.Store.LoadSideData(ctx)
+	if err != nil {
+		return err
+	}
+	if len(sd.Served) == 0 && len(sd.Usual) == 0 {
+		return nil
+	}
+	weekEnd := weekStart.AddDate(0, 0, 6)
+	sc := sides.Context{Used: map[int64]int{}, Served: map[int64][]time.Time{}}
+	hist, err := a.Store.History(ctx, store.FormatDate(weekStart.AddDate(0, 0, -7)), store.FormatDate(weekEnd), 0)
+	if err != nil {
+		return err
+	}
+	for _, h := range hist {
+		d, _ := store.ParseDate(h.Date)
+		for _, x := range h.Sides {
+			sc.Served[x.ID] = append(sc.Served[x.ID], d)
+			if !d.Before(weekStart) {
+				sc.Used[x.ID]++
+			}
+		}
+	}
+	redo := map[string]bool{}
+	for _, o := range opts {
+		redo[o.Date] = true
+	}
+	if p, err := a.Store.PlanForWeek(ctx, weekStart); err == nil {
+		for _, o := range p.Options {
+			if o.Slot == 1 && !redo[o.Date] {
+				for _, x := range o.Sides {
+					sc.Used[x.ID]++
+				}
+			}
+		}
+	}
+	sides.New(a.SideCfg, sd, Today()).Fill(opts, sc)
+	return nil
 }
 
 // Weekly runs the retrain-then-plan job.

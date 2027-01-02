@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 	"time"
 )
 
@@ -17,6 +18,7 @@ type Option struct {
 	Score    float64
 	Reason   string
 	Chosen   bool
+	Sides    []Side // suggested sides, in order
 }
 
 type Plan struct {
@@ -45,14 +47,49 @@ func (s *Store) PlanForWeek(ctx context.Context, weekStart time.Time) (*Plan, er
 		return nil, err
 	}
 	defer rows.Close()
+	var ids []int64
 	for rows.Next() {
 		var o Option
 		if err := rows.Scan(&o.ID, &o.PlanID, &o.Date, &o.Slot, &o.MealID, &o.MealName, &o.Score, &o.Reason, &o.Chosen); err != nil {
 			return nil, err
 		}
 		p.Options = append(p.Options, o)
+		ids = append(ids, o.ID)
 	}
-	return p, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	sides, err := s.optionSides(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	for i := range p.Options {
+		p.Options[i].Sides = sides[p.Options[i].ID]
+	}
+	return p, nil
+}
+
+func (s *Store) optionSides(ctx context.Context, ids []int64) (map[int64][]Side, error) {
+	out := map[int64][]Side{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := s.DB.QueryContext(ctx, `SELECT pos.option_id, `+prefixSideCols("x.")+`
+		FROM plan_option_sides pos JOIN sides x ON x.id = pos.side_id
+		WHERE pos.option_id = ANY($1) ORDER BY pos.option_id, pos.position`, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var oid int64
+		var x Side
+		if err := rows.Scan(&oid, &x.ID, &x.Name, &x.Key, &x.Kind, &x.Active); err != nil {
+			return nil, err
+		}
+		out[oid] = append(out[oid], x)
+	}
+	return out, rows.Err()
 }
 
 // SavePlanDays writes options for the given days, replacing whatever options
@@ -74,17 +111,25 @@ func (s *Store) SavePlanDays(ctx context.Context, weekStart time.Time, modelVers
 				}
 				cleared[o.Date] = true
 			}
-			if _, err := tx.ExecContext(ctx, `INSERT INTO plan_options(plan_id, date, slot, meal_id, score, reason) VALUES($1,$2,$3,$4,$5,$6)`,
-				planID, o.Date, o.Slot, o.MealID, o.Score, o.Reason); err != nil {
+			var optID int64
+			if err := tx.QueryRowContext(ctx, `INSERT INTO plan_options(plan_id, date, slot, meal_id, score, reason) VALUES($1,$2,$3,$4,$5,$6) RETURNING id`,
+				planID, o.Date, o.Slot, o.MealID, o.Score, o.Reason).Scan(&optID); err != nil {
 				return err
+			}
+			for i, sd := range o.Sides {
+				if _, err := tx.ExecContext(ctx, `INSERT INTO plan_option_sides(option_id, side_id, position) VALUES($1, $2, $3)
+					ON CONFLICT DO NOTHING`, optID, sd.ID, i); err != nil {
+					return err
+				}
 			}
 		}
 		return nil
 	})
 }
 
-// recordDinner replaces whatever was logged as the home dinner for date.
-func recordDinner(ctx context.Context, tx *sql.Tx, date string, mealID int64, source string) error {
+// recordDinner replaces whatever was logged as the home dinner for date and
+// returns the history row now holding it.
+func recordDinner(ctx context.Context, tx *sql.Tx, date string, mealID int64, source string) (int64, error) {
 	stmts := []struct {
 		q    string
 		args []any
@@ -96,10 +141,12 @@ func recordDinner(ctx context.Context, tx *sql.Tx, date string, mealID int64, so
 	}
 	for _, st := range stmts {
 		if _, err := tx.ExecContext(ctx, st.q, st.args...); err != nil {
-			return err
+			return 0, err
 		}
 	}
-	return nil
+	var hid int64
+	err := tx.QueryRowContext(ctx, `SELECT id FROM history WHERE meal_id = $1 AND date = $2`, mealID, date).Scan(&hid)
+	return hid, err
 }
 
 // ChooseOption marks a plan option as what's for dinner that day.
@@ -109,23 +156,42 @@ func (s *Store) ChooseOption(ctx context.Context, optionID int64) (date string, 
 		if err := tx.QueryRowContext(ctx, `SELECT date::text, meal_id FROM plan_options WHERE id = $1`, optionID).Scan(&date, &mealID); err != nil {
 			return err
 		}
-		if err := recordDinner(ctx, tx, date, mealID, "plan"); err != nil {
+		hid, err := recordDinner(ctx, tx, date, mealID, "plan")
+		if err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, `UPDATE plan_options SET chosen = true WHERE id = $1`, optionID)
+		// The dinner gets the option's suggested sides (editable afterwards).
+		for _, q := range []string{
+			`DELETE FROM history_sides WHERE history_id = $1`,
+			`INSERT INTO history_sides(history_id, side_id) SELECT $1, side_id FROM plan_option_sides WHERE option_id = $2`,
+		} {
+			args := []any{hid, optionID}
+			if !strings.Contains(q, "$2") {
+				args = args[:1]
+			}
+			if _, err := tx.ExecContext(ctx, q, args...); err != nil {
+				return err
+			}
+		}
+		_, err = tx.ExecContext(ctx, `UPDATE plan_options SET chosen = true WHERE id = $1`, optionID)
 		return err
 	})
 	return date, err
 }
 
-// RecordOther logs a dinner that wasn't one of the options, creating the meal if new.
-func (s *Store) RecordOther(ctx context.Context, date, name string) error {
+// RecordOther logs a dinner that wasn't one of the options, creating the
+// meal (and any new sides) if needed.
+func (s *Store) RecordOther(ctx context.Context, date, name string, sides []string) error {
 	return s.Tx(ctx, func(tx *sql.Tx) error {
 		id, _, err := EnsureMeal(ctx, tx, name)
 		if err != nil {
 			return err
 		}
-		return recordDinner(ctx, tx, date, id, "manual")
+		hid, err := recordDinner(ctx, tx, date, id, "manual")
+		if err != nil {
+			return err
+		}
+		return setHistorySides(ctx, tx, hid, sides)
 	})
 }
 

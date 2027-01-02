@@ -6,8 +6,8 @@ files here. CSV exports work too. These layouts are understood:</p>
 <ul>
   <li><strong>The dinner log</strong>: one tab per week named like <code>9-1</code>, with rows Monday–Sunday and
     <code>Meal</code>/<code>Notes</code> columns. Put the year in the file name (<code>Dinner 2024.xlsx</code>).
-    Entries are cleaned with your meal mapping (<code>meal_map.txt</code>), e.g. “Chili, cornbread, salad” → Chili,
-    “Take out” → a no-cook day.</li>
+    Entries are cleaned with your meal and side mappings, e.g. “Chili, cornbread, salad” → Chili with cornbread
+    and salad, “Take out” → a no-cook day. Re-importing a file adds sides to dinners imported before.</li>
   <li><strong>One row per dinner</strong> — columns like <code>Date</code>, <code>Meal</code>, and optionally
     <code>Cuisine</code>, <code>Protein</code>, <code>Tags</code>, <code>Rating</code>, <code>Notes</code>.</li>
   <li><strong>One row per week</strong> — a <code>Week of</code> column plus weekday columns (<code>Mon</code>, <code>Tue</code>, …).</li>

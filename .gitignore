@@ -11,3 +11,5 @@
 # Your own meal mapping (the committed *.example.txt files are the fallback).
 /internal/importer/cleanup/data/meal_map.txt
 /internal/importer/cleanup/data/meals.txt
+/internal/importer/cleanup/data/sides.txt
+/internal/importer/cleanup/data/side_map.txt

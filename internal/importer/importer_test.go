@@ -143,3 +143,33 @@ func TestDuplicatesAndMerge(t *testing.T) {
 		t.Errorf("merged history = %d, want 4", len(hist))
 	}
 }
+
+func TestImportBackfillsSides(t *testing.T) {
+	ctx := context.Background()
+	s := newStore(t)
+	// First import without sides, as before sides existed.
+	if _, err := Import(ctx, s, strings.NewReader("Date,Meal\n1/2/2024,Chili\n"), Options{Cleaner: cleanup.Example()}); err != nil {
+		t.Fatal(err)
+	}
+	// The same dinner with sides: no new dinner, but the sides are attached.
+	csv := "Date,Meal\n1/2/2024,\"Chili, cornbread, salad\"\n1/3/2024,\"Pork chops w/ mashed, quinoa\"\n"
+	rep, err := Import(ctx, s, strings.NewReader(csv), Options{Cleaner: cleanup.Example()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.Dinners != 1 || rep.Duplicates != 1 || rep.Sides != 3 || rep.UnknownSides["quinoa"] != 1 {
+		t.Errorf("dinners=%d dups=%d sides=%d unknown=%v", rep.Dinners, rep.Duplicates, rep.Sides, rep.UnknownSides)
+	}
+	again, err := Import(ctx, s, strings.NewReader(csv), Options{Cleaner: cleanup.Example()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.Sides != 0 || again.Dinners != 0 {
+		t.Errorf("re-import added sides=%d dinners=%d", again.Sides, again.Dinners)
+	}
+	h, _ := s.History(ctx, "2024-01-02", "2024-01-02", 0)
+	// Listed starch, veg, salad, bread: salad before cornbread.
+	if len(h) != 1 || len(h[0].Sides) != 2 || h[0].Sides[0].Name != "Salad" || h[0].Sides[1].Kind != "bread" {
+		t.Errorf("history = %+v", h)
+	}
+}

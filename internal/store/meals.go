@@ -19,6 +19,7 @@ type Meal struct {
 	Tags    []string
 	Active  bool
 	Created string
+	NoSides bool // one-pot meal: never suggest sides
 }
 
 type querier interface {
@@ -26,12 +27,12 @@ type querier interface {
 	ExecContext(ctx context.Context, q string, args ...any) (sql.Result, error)
 }
 
-const mealCols = `id, name, key, cuisine, protein, effort, tags, active, created_at::text`
+const mealCols = `id, name, key, cuisine, protein, effort, tags, active, created_at::text, no_sides`
 
 func scanMeal(sc interface{ Scan(...any) error }) (Meal, error) {
 	var m Meal
 	var tags string
-	err := sc.Scan(&m.ID, &m.Name, &m.Key, &m.Cuisine, &m.Protein, &m.Effort, &tags, &m.Active, &m.Created)
+	err := sc.Scan(&m.ID, &m.Name, &m.Key, &m.Cuisine, &m.Protein, &m.Effort, &tags, &m.Active, &m.Created, &m.NoSides)
 	if tags != "" {
 		m.Tags = strings.Split(tags, ",")
 	}
@@ -116,9 +117,9 @@ func SetMealAttrs(ctx context.Context, q querier, id int64, cuisine, protein str
 }
 
 func (s *Store) UpdateMeal(ctx context.Context, m Meal) error {
-	_, err := s.DB.ExecContext(ctx, `UPDATE meals SET name=$1, cuisine=$2, protein=$3, effort=$4, tags=$5, active=$6 WHERE id=$7`,
+	_, err := s.DB.ExecContext(ctx, `UPDATE meals SET name=$1, cuisine=$2, protein=$3, effort=$4, tags=$5, active=$6, no_sides=$7 WHERE id=$8`,
 		strings.TrimSpace(m.Name), normalize.Label(m.Cuisine), normalize.Label(m.Protein), m.Effort,
-		strings.Join(m.Tags, ","), m.Active, m.ID)
+		strings.Join(m.Tags, ","), m.Active, m.NoSides, m.ID)
 	return err
 }
 
@@ -139,6 +140,7 @@ func (s *Store) MergeMeals(ctx context.Context, from, into int64) error {
 			`DELETE FROM feedback f WHERE f.meal_id = $1 AND EXISTS (SELECT 1 FROM feedback t WHERE t.meal_id = $2 AND t.date = f.date)`,
 			`UPDATE feedback SET meal_id = $2 WHERE meal_id = $1`,
 			`UPDATE plan_options SET meal_id = $2 WHERE meal_id = $1`,
+			`INSERT INTO meal_sides(meal_id, side_id) SELECT $2, side_id FROM meal_sides WHERE meal_id = $1 ON CONFLICT DO NOTHING`,
 			`UPDATE meals t SET
 				cuisine = CASE WHEN t.cuisine = '' THEN f.cuisine ELSE t.cuisine END,
 				protein = CASE WHEN t.protein = '' THEN f.protein ELSE t.protein END,
@@ -182,7 +184,7 @@ func (s *Store) MealStats(ctx context.Context) ([]MealStat, error) {
 	for rows.Next() {
 		var st MealStat
 		var tags string
-		if err := rows.Scan(&st.ID, &st.Name, &st.Key, &st.Cuisine, &st.Protein, &st.Effort, &tags, &st.Active, &st.Created,
+		if err := rows.Scan(&st.ID, &st.Name, &st.Key, &st.Cuisine, &st.Protein, &st.Effort, &tags, &st.Active, &st.Created, &st.NoSides,
 			&st.Times, &st.LastDate, &st.AvgRating, &st.Ratings); err != nil {
 			return nil, err
 		}

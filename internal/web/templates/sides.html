@@ -1,0 +1,28 @@
+{{define "content"}}
+<h1>Sides</h1>
+<p class="muted">Sides come from your history imports and the sides you keep when you pick a dinner. The kind helps
+pair them: the planner prefers, say, a starch and a vegetable over two starches. Retired sides are never suggested.</p>
+
+<table class="list">
+  <tbody>
+  {{range .Sides}}
+  <tr {{if not .Active}}class="muted"{{end}}>
+    <td>
+      <form method="post" action="/sides/{{.ID}}" class="side-row">
+        <input name="name" value="{{.Name}}" aria-label="Name">
+        <select name="kind" aria-label="Kind">
+          {{$k := .Kind}}{{range $.Kinds}}<option {{if eq . $k}}selected{{end}}>{{.}}</option>{{end}}
+        </select>
+        <span class="num">{{.Times}}×</span>
+        <span class="muted small">{{if .LastDate}}{{short .LastDate}}{{else}}never{{end}}</span>
+        <label class="check"><input type="checkbox" name="active" value="1" {{if .Active}}checked{{end}}> active</label>
+        <button class="btn small ghost">Save</button>
+      </form>
+    </td>
+  </tr>
+  {{else}}
+  <tr><td class="muted">No sides yet. Import your history, or add sides when you log a dinner.</td></tr>
+  {{end}}
+  </tbody>
+</table>
+{{end}}

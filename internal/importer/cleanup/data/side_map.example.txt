@@ -1,0 +1,18 @@
+# How side text in the dinner sheets maps to sides.
+#   raw text => side name from sides.txt, or !ignore (not a side: toppings,
+#   notes, parts of the main dish)
+# Text that is already a side's name (after normalizing) needs no line here.
+#
+# This is a small example. Put your own mapping in side_map.txt next to this
+# file (git-ignored); it is used instead of this one when present. A dry-run
+# import lists side text that isn't recognized under SIDES NOT IN MAPPING.
+potato           => Baked Potato
+mashed           => Mashed Potatoes
+french fries     => Fries
+mac              => Mac and Cheese
+brocolli         => Broccoli
+corn             => Corn on the Cob
+caesar           => Caesar Salad
+bread            => Garlic Bread
+cheese           => !ignore
+salsa            => !ignore

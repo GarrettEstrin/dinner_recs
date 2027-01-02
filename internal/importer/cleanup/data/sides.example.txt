@@ -1,0 +1,20 @@
+# Canonical sides and their kind (starch | veg | salad | bread | other).
+# name | kind
+#
+# This is a small example. Put your own list in sides.txt next to this file
+# (git-ignored); it is used instead of this one when present.
+Baked Potato     | starch
+Mashed Potatoes  | starch
+Fries            | starch
+Rice             | starch
+Mac and Cheese   | starch
+Green Beans      | veg
+Broccoli         | veg
+Corn on the Cob  | veg
+Carrots          | veg
+Salad            | salad
+Caesar Salad     | salad
+Garlic Bread     | bread
+Cornbread        | bread
+Chips            | other
+Fruit            | other

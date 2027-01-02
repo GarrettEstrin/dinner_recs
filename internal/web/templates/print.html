@@ -23,6 +23,7 @@
   .day { font-variant: small-caps; letter-spacing: .08em; font-size: 1.15rem; }
   .day small { display: block; font-variant: normal; letter-spacing: 0; font-size: .8rem; color: #8a8177; }
   .meal { font-size: 1.45rem; }
+  .sides { font-size: 1rem; font-style: italic; color: #5c544b; margin-top: .15rem; }
   .meal.off { font-size: 1.1rem; font-style: italic; color: #8a8177; }
   .meal.blank { border-bottom: 1px dotted #b9b0a4; height: 1.6rem; }
   footer { margin-top: .3in; text-align: center; font-size: .8rem; color: #b9b0a4; }
@@ -48,7 +49,7 @@
   {{range .Days}}
     <li>
       <div class="day">{{weekday .Date}}<small>{{short .Date}}</small></div>
-      {{if .Meal}}<div class="meal">{{.Meal}}</div>
+      {{if .Meal}}<div class="meal">{{.Meal}}{{with .Sides}}<div class="sides">with {{.}}</div>{{end}}</div>
       {{else if .Off}}<div class="meal off">{{.Off}}</div>
       {{else}}<div class="meal blank"></div>{{end}}
     </li>

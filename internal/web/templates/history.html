@@ -6,7 +6,7 @@
   {{range .Entries}}
   <tr>
     <td>{{long .Date}}</td>
-    <td><a href="/meals/{{.MealID}}">{{.MealName}}</a></td>
+    <td><a href="/meals/{{.MealID}}">{{.MealName}}</a>{{with .Sides}}<div class="muted small">with {{sidenames .}}</div>{{end}}</td>
     <td class="muted small">{{.Source}}</td>
     <td><form method="post" action="/history/{{.ID}}/delete" onsubmit="return confirm('Delete this entry?')"><button class="link">delete</button></form></td>
   </tr>

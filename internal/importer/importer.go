@@ -66,6 +66,8 @@ type Report struct {
 	Feedback     int
 	Issues       []Issue
 	Variants     map[string][]string // meal -> distinct raw entries merged into it
+	Sides        int                 // side links added to dinners (new or already imported)
+	UnknownSides map[string]int      // side text not in the side mapping: not imported
 	DryRun       bool
 }
 
@@ -232,7 +234,8 @@ func ImportXLSX(ctx context.Context, s *store.Store, r io.Reader, opt Options) (
 
 func newReport(opt Options) *Report {
 	return &Report{Source: opt.Source, Columns: map[string]string{}, Variants: map[string][]string{},
-		Unmapped: map[string]int{}, SkipReasons: map[string]int{}, Fallbacks: map[string]string{}, DryRun: opt.DryRun}
+		Unmapped: map[string]int{}, SkipReasons: map[string]int{}, Fallbacks: map[string]string{}, UnknownSides: map[string]int{},
+		DryRun: opt.DryRun}
 }
 
 // parseTable reads the "long" (one row per dinner) or "wide" (one row per
@@ -313,6 +316,7 @@ type dinner struct {
 	cell
 	meal  string
 	attrs *cleanup.Attrs
+	sides []string
 }
 
 // apply cleans every cell and writes the result in one transaction.
@@ -351,11 +355,15 @@ func apply(ctx context.Context, s *store.Store, cells []cell, opt Options, rep *
 			rep.SkipReasons[res.Reason]++
 			skipDays = append(skipDays, skipDay{c.date, res.Reason})
 		case cleanup.Meal:
-			if a, ok := cl.Meals[res.Meal]; ok {
-				dinners = append(dinners, dinner{c, res.Meal, &a})
-			} else {
-				dinners = append(dinners, dinner{cell: c, meal: res.Meal})
+			sides, unknown := cl.Sides(res.Meal, res.Rest)
+			for _, u := range unknown {
+				rep.UnknownSides[strings.ToLower(u)]++
 			}
+			d := dinner{cell: c, meal: res.Meal, sides: sides}
+			if a, ok := cl.Meals[res.Meal]; ok {
+				d.attrs = &a
+			}
+			dinners = append(dinners, d)
 			if variants[res.Meal] == nil {
 				variants[res.Meal] = map[string]bool{}
 			}
@@ -413,6 +421,26 @@ func apply(ctx context.Context, s *store.Store, cells []cell, opt Options, rep *
 				rep.Duplicates++
 			} else {
 				rep.Dinners++
+			}
+			if len(d.sides) > 0 {
+				// Also back-fills sides onto dinners imported before sides existed.
+				var hid int64
+				if err := tx.QueryRowContext(ctx, `SELECT id FROM history WHERE meal_id = $1 AND date = $2`, id, store.FormatDate(d.date)).Scan(&hid); err != nil {
+					return err
+				}
+				var sideIDs []int64
+				for _, name := range d.sides {
+					sid, _, err := store.EnsureSide(ctx, tx, name, cl.SideKinds[name])
+					if err != nil {
+						return err
+					}
+					sideIDs = append(sideIDs, sid)
+				}
+				n, err := store.AddHistorySides(ctx, tx, hid, sideIDs)
+				if err != nil {
+					return err
+				}
+				rep.Sides += n
 			}
 			if d.rating > 0 {
 				if _, err := tx.ExecContext(ctx, `INSERT INTO feedback(meal_id, date, rating, notes) VALUES($1,$2,$3,$4)
@@ -555,6 +583,15 @@ func (r *Report) Print(w io.Writer) {
 		fmt.Fprintf(w, "  NOT IN MAPPING — imported as typed (add to cleanup/meal_map.txt to fix):\n")
 		for _, k := range sortedKeys(r.Unmapped) {
 			fmt.Fprintf(w, "    %3d× %q\n", r.Unmapped[k], k)
+		}
+	}
+	if r.Sides > 0 {
+		fmt.Fprintf(w, "  sides: %d added to dinners\n", r.Sides)
+	}
+	if len(r.UnknownSides) > 0 {
+		fmt.Fprintf(w, "  SIDES NOT IN MAPPING — skipped (add to cleanup/data/side_map.txt to fix):\n")
+		for _, k := range sortedKeys(r.UnknownSides) {
+			fmt.Fprintf(w, "    %3d× %q\n", r.UnknownSides[k], k)
 		}
 	}
 	if len(r.Fallbacks) > 0 {

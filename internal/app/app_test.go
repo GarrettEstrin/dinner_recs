@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math/rand/v2"
+	"slices"
 	"testing"
 	"time"
 
@@ -51,6 +52,7 @@ func synthHistory(t *testing.T, s *store.Store, start, end time.Time) {
 		set(n, "", "", 2, "")
 	}
 	pick := func(xs []string) string { return xs[rng.IntN(len(xs))] }
+	sideRng := rand.New(rand.NewPCG(9, 9)) // separate, so meal choices don't change
 	for d := start; d.Before(end); d = d.AddDate(0, 0, 1) {
 		var meal string
 		winter := d.Month() >= time.November || d.Month() <= time.February
@@ -67,10 +69,28 @@ func synthHistory(t *testing.T, s *store.Store, start, end time.Time) {
 		default:
 			meal = pick(tail)
 		}
-		if err := s.RecordOther(ctx, store.FormatDate(d), meal); err != nil {
+		if err := s.RecordOther(ctx, store.FormatDate(d), meal, synthSides(sideRng, meal)); err != nil {
 			t.Fatal(err)
 		}
 	}
+}
+
+// synthSides: some meals always come with the same sides, some vary, most
+// have none.
+func synthSides(rng *rand.Rand, meal string) []string {
+	switch meal {
+	case "Pot Roast":
+		return []string{"Mashed Potatoes", "Carrots"}
+	case "Meatloaf":
+		return []string{"Mashed Potatoes", "Green Beans"}
+	case "Grilled Salmon":
+		return []string{"Rice", []string{"Asparagus", "Green Beans"}[rng.IntN(2)]}
+	case "Burgers":
+		if rng.Float64() < 0.8 {
+			return []string{"Fries"}
+		}
+	}
+	return nil
 }
 
 func TestEndToEnd(t *testing.T) {
@@ -112,7 +132,26 @@ func TestEndToEnd(t *testing.T) {
 			t.Errorf("meal %s repeated in week", o.MealName)
 		}
 		seen[o.MealID] = true
-		t.Logf("%s %d %-22s %.2f  %s", o.Date[5:], o.Slot, o.MealName, o.Score, o.Reason)
+		t.Logf("%s %d %-22s %.2f  %s  sides=%v", o.Date[5:], o.Slot, o.MealName, o.Score, o.Reason, sideNames(o.Sides))
+	}
+	// Sides follow each meal's habits: fixed pairs stay fixed, and meals
+	// never served with sides get none.
+	want := map[string][]string{
+		"Pot Roast": {"Carrots", "Mashed Potatoes"},
+		"Meatloaf":  {"Green Beans", "Mashed Potatoes"},
+		"Burgers":   {"Fries"},
+	}
+	for _, o := range p.Options {
+		got := sideNames(o.Sides)
+		slices.Sort(got)
+		switch w, ok := want[o.MealName]; {
+		case ok && fmt.Sprint(got) != fmt.Sprint(w):
+			t.Errorf("%s sides = %v, want %v", o.MealName, got, w)
+		case o.MealName == "Grilled Salmon" && (len(got) != 2 || !slices.Contains(got, "Rice")):
+			t.Errorf("Grilled Salmon sides = %v, want rice and a vegetable", got)
+		case !ok && o.MealName != "Grilled Salmon" && len(got) != 0:
+			t.Errorf("%s got sides %v but is never served with any", o.MealName, got)
+		}
 	}
 	fri := store.FormatDate(ws.AddDate(0, 0, 4))
 	for _, o := range p.Options {
@@ -131,6 +170,9 @@ func TestEndToEnd(t *testing.T) {
 	}
 	if _, err := s.ChooseOption(ctx, first.ID); err != nil {
 		t.Fatal(err)
+	}
+	if st, _ := s.DayStatuses(ctx, first.Date, first.Date); fmt.Sprint(sideNames(st[first.Date].Dinner.Sides)) != fmt.Sprint(sideNames(first.Sides)) {
+		t.Errorf("picked dinner sides = %v, want the option's %v", sideNames(st[first.Date].Dinner.Sides), sideNames(first.Sides))
 	}
 	f := false
 	if err := s.SaveFeedback(ctx, store.Feedback{MealID: first.MealID, Date: first.Date, Rating: 1, MakeAgain: &f}); err != nil {
@@ -216,4 +258,12 @@ func TestNextRun(t *testing.T) {
 	if got := nextRun(now, time.Monday, 9); !got.Equal(time.Date(2026, 12, 21, 9, 0, 0, 0, loc)) {
 		t.Errorf("past-hour nextRun = %v", got)
 	}
+}
+
+func sideNames(xs []store.Side) []string {
+	var out []string
+	for _, x := range xs {
+		out = append(out, x.Name)
+	}
+	return out
 }

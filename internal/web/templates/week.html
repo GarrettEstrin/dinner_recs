@@ -41,11 +41,22 @@
   {{with .Status}}{{if .Dinner}}
     <div class="decided">
       <div>🍽 <a href="/meals/{{.Dinner.MealID}}"><strong>{{.Dinner.MealName}}</strong></a>
-        {{with .Feedback}}<span class="stars" title="{{.Notes}}">{{stars .Rating}}</span>{{end}}</div>
+        {{with .Feedback}}<span class="stars" title="{{.Notes}}">{{stars .Rating}}</span>{{end}}
+        {{with .Dinner.Sides}}<div class="sides">with {{sidenames .}}</div>{{end}}</div>
       {{if ne .Dinner.Source "import"}}
       <form method="post" action="/day/{{$d.Date}}/clear"><button class="link">change</button></form>
       {{end}}
     </div>
+    <details class="more">
+      <summary>Edit sides</summary>
+      <form method="post" action="/day/{{$d.Date}}/sides" class="sides-edit">
+        {{range .Dinner.Sides}}<label class="check"><input type="checkbox" name="keep" value="{{.Name}}" checked> {{.Name}}</label>{{end}}
+        <div class="inline">
+          <input name="add" placeholder="Add sides, comma separated" list="side-names">
+          <button class="btn small">Save sides</button>
+        </div>
+      </form>
+    </details>
   {{else if .Skipped}}
     <div class="decided"><div class="muted">No cooking{{with .SkipReason}} — {{.}}{{end}}</div>
       <form method="post" action="/day/{{$d.Date}}/clear"><button class="link">change</button></form></div>
@@ -60,6 +71,7 @@
         <input type="hidden" name="option" value="{{.ID}}">
         <button>
           <span class="opt-name">{{.MealName}}</span>
+          {{with .Sides}}<span class="opt-sides">with {{sidenames .}}</span>{{end}}
           <span class="opt-why">{{.Reason}}</span>
         </button>
       </form>
@@ -70,6 +82,7 @@
       <summary>Something else…</summary>
       <form method="post" action="/day/{{.Date}}/other" class="inline">
         <input name="name" placeholder="What did you make?" list="meal-names" required>
+        <input name="sides" placeholder="Sides (optional), comma separated" list="side-names">
         <button class="btn small">Log it</button>
       </form>
       <form method="post" action="/day/{{.Date}}/skip" class="inline">
@@ -86,6 +99,7 @@
 </div>
 
 <datalist id="meal-names">{{range .MealNames}}<option value="{{.}}">{{end}}</datalist>
+<datalist id="side-names">{{range .SideNames}}<option value="{{.}}">{{end}}</datalist>
 {{if .Plan}}
 <div class="center muted small">
   Generated with model v{{.Plan.ModelVersion}}.

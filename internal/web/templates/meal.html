@@ -15,14 +15,33 @@
   </label>
   <label class="wide">Tags <input name="tags" value="{{join .Meal.Tags ", "}}" placeholder="soup, slow-cooker, grill, vegetarian"></label>
   <label class="check"><input type="checkbox" name="active" value="1" {{if .Meal.Active}}checked{{end}}> In rotation (uncheck to stop suggesting it)</label>
+  <label class="check"><input type="checkbox" name="no_sides" value="1" {{if .Meal.NoSides}}checked{{end}}> Served without sides (never suggest any)</label>
   <button class="btn">Save</button>
 </form>
+
+<section class="card">
+  <h2>Sides</h2>
+  {{if .Meal.NoSides}}<p class="muted">Marked as served without sides, so none are suggested.</p>{{end}}
+  <form method="post" action="/meals/{{.Meal.ID}}/sides" class="sides-edit">
+    <p class="muted small">Usual sides are always among the suggestions for this meal.</p>
+    {{range .UsualSides}}<label class="check"><input type="checkbox" name="keep" value="{{.Name}}" checked> {{.Name}}</label>{{end}}
+    <div class="inline">
+      <input name="add" placeholder="Add usual sides, comma separated" list="side-names">
+      <button class="btn small">Save usual sides</button>
+    </div>
+  </form>
+  {{if .SideCounts}}
+  <p class="small">Most often with:
+    {{range $i, $c := .SideCounts}}{{if $i}} · {{end}}{{$c.Name}} <span class="muted">×{{$c.Times}}</span>{{end}}</p>
+  {{end}}
+</section>
+<datalist id="side-names">{{range .SideNames}}<option value="{{.}}">{{end}}</datalist>
 
 <div class="cols">
 <section class="card">
   <h2>Cooked {{len .History}} times</h2>
   <ul class="plain">
-  {{range .History}}<li>{{long .Date}} <span class="muted small">{{.Source}}</span></li>{{end}}
+  {{range .History}}<li>{{long .Date}} <span class="muted small">{{.Source}}</span>{{with .Sides}}<div class="muted small">with {{sidenames .}}</div>{{end}}</li>{{end}}
   </ul>
 </section>
 <section class="card">

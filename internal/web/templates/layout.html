@@ -13,6 +13,7 @@
   <nav>
     <a href="/" {{if eq .Page "week"}}class="on"{{end}}>Week</a>
     <a href="/meals" {{if or (eq .Page "meals") (eq .Page "meal")}}class="on"{{end}}>Meals</a>
+    <a href="/sides" {{if eq .Page "sides"}}class="on"{{end}}>Sides</a>
     <a href="/history" {{if eq .Page "history"}}class="on"{{end}}>History</a>
     <a href="/model" {{if eq .Page "model"}}class="on"{{end}}>Model</a>
     <a href="/import" {{if eq .Page "import"}}class="on"{{end}}>Import</a>

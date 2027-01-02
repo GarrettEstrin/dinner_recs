@@ -15,6 +15,7 @@ type HistoryEntry struct {
 	MealName string
 	Date     string
 	Source   string
+	Sides    []Side
 }
 
 // History lists cooked meals between from and to (inclusive, either may be
@@ -35,38 +36,42 @@ func (s *Store) History(ctx context.Context, from, to string, limit int) ([]Hist
 		args = append(args, limit)
 		q += fmt.Sprintf(` LIMIT $%d`, len(args))
 	}
+	return s.queryHistory(ctx, q, args...)
+}
+
+func (s *Store) queryHistory(ctx context.Context, q string, args ...any) ([]HistoryEntry, error) {
 	rows, err := s.DB.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	var out []HistoryEntry
+	var ids []int64
 	for rows.Next() {
 		var h HistoryEntry
 		if err := rows.Scan(&h.ID, &h.MealID, &h.MealName, &h.Date, &h.Source); err != nil {
+			rows.Close()
 			return nil, err
 		}
 		out = append(out, h)
+		ids = append(ids, h.ID)
 	}
-	return out, rows.Err()
-}
-
-func (s *Store) MealHistory(ctx context.Context, mealID int64) ([]HistoryEntry, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT h.id, h.meal_id, m.name, h.date::text, h.source FROM history h
-		JOIN meals m ON m.id = h.meal_id WHERE h.meal_id = $1 ORDER BY h.date DESC`, mealID)
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	sides, err := s.historySides(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	var out []HistoryEntry
-	for rows.Next() {
-		var h HistoryEntry
-		if err := rows.Scan(&h.ID, &h.MealID, &h.MealName, &h.Date, &h.Source); err != nil {
-			return nil, err
-		}
-		out = append(out, h)
+	for i := range out {
+		out[i].Sides = sides[out[i].ID]
 	}
-	return out, rows.Err()
+	return out, nil
+}
+
+func (s *Store) MealHistory(ctx context.Context, mealID int64) ([]HistoryEntry, error) {
+	return s.queryHistory(ctx, `SELECT h.id, h.meal_id, m.name, h.date::text, h.source FROM history h
+		JOIN meals m ON m.id = h.meal_id WHERE h.meal_id = $1 ORDER BY h.date DESC`, mealID)
 }
 
 func (s *Store) DeleteHistory(ctx context.Context, id int64) error {
