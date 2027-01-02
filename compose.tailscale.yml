@@ -1,0 +1,39 @@
+# Optional: also put the app on your tailnet, at https://<TS_HOSTNAME>.<tailnet>.ts.net.
+# Turn it on by adding this line to .env on the server:
+#   COMPOSE_FILE=docker-compose.yml:compose.tailscale.yml
+# and setting TS_AUTHKEY there. Needs Docker Compose 2.24 or newer (for !reset).
+#
+# A Tailscale sidecar owns the network namespace and the app joins it, so the
+# LAN port, the pg network, and the tailnet all reach the same listener on :8080.
+services:
+  tailscale:
+    image: tailscale/tailscale:latest
+    container_name: dinnerrecs-tailscale
+    hostname: ${TS_HOSTNAME:-dinner}
+    restart: unless-stopped
+    environment:
+      TS_AUTHKEY: ${TS_AUTHKEY:?set TS_AUTHKEY in .env}
+      TS_HOSTNAME: ${TS_HOSTNAME:-dinner}
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_SERVE_CONFIG: /config/serve.json
+      TS_USERSPACE: "false"
+      TS_AUTH_ONCE: "true"
+      TS_EXTRA_ARGS: --advertise-tags=${TS_TAG:-tag:container}
+    volumes:
+      - ts-state:/var/lib/tailscale
+      - ./deploy/tailscale/${TS_SERVE:-serve}.json:/config/serve.json:ro
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    cap_add: [NET_ADMIN]
+    ports:
+      - "${APP_PORT:-8080}:8080"  # LAN access keeps working: http://<server>:APP_PORT
+    networks: [pg]
+
+  dinnerrecs:
+    network_mode: service:tailscale
+    ports: !reset []
+    networks: !reset []
+    depends_on: [tailscale]
+
+volumes:
+  ts-state:

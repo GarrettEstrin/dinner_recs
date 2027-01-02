@@ -101,6 +101,33 @@ published on the host only, and there's no auth, which is fine on a home LAN.
 Deploy commands run from your laptop over ssh. Copy `local.mk.example` to `local.mk` (git-ignored) and set `HOST` to
 your server's ssh target, such as `me@myserver.local`. You can also pass it on each call: `make deploy HOST=...`.
 
+## Reaching it over Tailscale (optional)
+
+`compose.tailscale.yml` adds a Tailscale sidecar. The app joins the sidecar's network, so it also shows up on your
+tailnet at `https://dinner.<tailnet>.ts.net`, with a certificate from Tailscale. The LAN port keeps working. To turn it on:
+
+1. Create an auth key at <https://login.tailscale.com/admin/settings/keys>. Make it reusable, and tag it with a tag
+   your ACLs allow (`tag:container` by default).
+2. Add it to the server's `.env`. Piping it in over ssh keeps it out of your shell history:
+   ```sh
+   ssh $HOST 'cat >> ~/dinnerrecs/.env'    # paste the lines below, then press Ctrl-D
+   COMPOSE_FILE=docker-compose.yml:compose.tailscale.yml
+   TS_AUTHKEY=tskey-auth-...
+   ```
+   Optional settings: `TS_HOSTNAME` (default `dinner`) and `TS_TAG` (default `tag:container`).
+3. The LAN port moves from the app container to the sidecar. So the first time, remove the old container, then deploy:
+   ```sh
+   ssh $HOST 'docker rm -f dinnerrecs' && make deploy
+   make ts-status                          # shows the tailnet name and the serve config
+   ```
+
+By default the app is reachable only from devices on your tailnet. `TS_SERVE=funnel` publishes it to the whole
+internet through Tailscale Funnel. **The app has no login**, so anyone with the URL could change your plans and meals.
+Leave Funnel off unless you add authentication in front of it.
+
+To turn Tailscale off again, remove the `COMPOSE_FILE` line, run `ssh $HOST 'cd ~/dinnerrecs && docker compose -f docker-compose.yml -f compose.tailscale.yml down'`,
+and then run `make deploy`.
+
 ## The shared PostgreSQL server
 
 `deploy/postgres/` is its own Compose stack, kept in `~/postgres` on the server:

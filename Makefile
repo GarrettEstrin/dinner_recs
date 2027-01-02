@@ -13,7 +13,7 @@ DEV_DB ?= dinnerrecs-dev-db
 DEV_PORT ?= 5432
 DEV_URL = postgres://dinnerrecs:dinnerrecs@localhost:$(DEV_PORT)/dinnerrecs?sslmode=disable
 
-.PHONY: test build run dev-db dev-db-stop deploy deploy-db db-create-app logs import-remote backup psql
+.PHONY: test build run dev-db dev-db-stop deploy deploy-db db-create-app logs import-remote backup psql ts-status
 
 test: dev-db
 	TEST_DATABASE_URL='$(DEV_URL)' go test ./...
@@ -39,7 +39,7 @@ dev-db-stop:
 # ---- server ($(HOST)) ----
 
 # Every target below runs over ssh and needs HOST.
-REMOTE_TARGETS = deploy-db db-create-app deploy logs import-remote backup psql
+REMOTE_TARGETS = deploy-db db-create-app deploy logs import-remote backup psql ts-status
 ifneq ($(filter $(REMOTE_TARGETS),$(MAKECMDGOALS)),)
 ifeq ($(strip $(HOST)),)
 $(error HOST is not set: copy local.mk.example to local.mk, or run make HOST=user@server ...)
@@ -63,6 +63,10 @@ db-create-app:
 deploy:
 	rsync -az --delete --exclude .git --exclude .env --exclude local.mk --exclude '*.db*' --exclude /dinnerrecs --exclude /import --exclude /backups ./ $(HOST):$(REMOTE_DIR)/
 	ssh $(HOST) 'cd $(REMOTE_DIR) && docker compose up -d --build && docker compose ps'
+
+# Tailnet name and serve config, when compose.tailscale.yml is enabled.
+ts-status:
+	ssh $(HOST) 'docker exec dinnerrecs-tailscale tailscale status --self --peers=false && docker exec dinnerrecs-tailscale tailscale serve status'
 
 logs:
 	ssh $(HOST) 'cd $(REMOTE_DIR) && docker compose logs -f --tail=100'
